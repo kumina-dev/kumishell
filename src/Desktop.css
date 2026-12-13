@@ -1,0 +1,123 @@
+.desk {
+  position: relative;
+  height: 100vh;
+  color: #eceef2;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.5);
+}
+
+.corner {
+  position: absolute;
+}
+
+.tl { top: 40px; left: 48px; }
+.tr { top: 40px; right: 48px; text-align: right; }
+.bl { bottom: 48px; left: 48px; }
+.br { bottom: 48px; right: 48px; text-align: right; }
+
+.time {
+  font: 200 96px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  letter-spacing: -2px;
+}
+
+.date {
+  margin-top: 10px;
+  font-size: 18px;
+  opacity: 0.75;
+}
+
+h2 {
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.projects {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  margin-bottom: 32px;
+}
+
+.projects button {
+  all: unset;
+  cursor: pointer;
+  font-size: 16px;
+  transition: color 0.12s ease;
+}
+
+.projects button:hover {
+  color: var(--accent);
+}
+
+.np {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.np img {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+}
+
+.np-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.np-artist {
+  margin-top: 4px;
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+.stats {
+  font: 500 13px/1.8 "JetBrainsMono Nerd Font", monospace;
+  opacity: 0.85;
+}
+
+.day + .day {
+  margin-top: 20px;
+}
+
+.event,
+.issue {
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.ev-time,
+.issue-id {
+  margin-right: 10px;
+  font: 500 12px "JetBrainsMono Nerd Font", monospace;
+}
+
+.ev-time {
+  opacity: 0.7;
+}
+
+.issue-id {
+  color: var(--accent);
+}
+
+.empty {
+  font-size: 14px;
+  opacity: 0.5;
+}
+
+.issues {
+  margin-bottom: 24px;
+}
+
+.issue {
+  max-width: 440px;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
