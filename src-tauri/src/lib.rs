@@ -7,9 +7,10 @@ mod kumidoro;
 mod mcp;
 mod media;
 mod modes;
+mod settings;
 mod stats;
 mod taskbar;
-mod settings;
+mod updater;
 
 use std::{thread, time::Duration};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewWindow};
@@ -24,10 +25,23 @@ const MODE_KEYS: [(Code, modes::Mode); 3] = [
 ];
 
 fn mode_shortcut(code: Code) -> Shortcut {
-    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT), code)
+    Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT),
+        code,
+    )
 }
 
 pub(crate) const BAR_HEIGHT: f64 = 32.0;
+
+/// Give the screen back to Windows: release the top bar's reserved space and show the taskbar.
+pub(crate) fn cleanup(app: &AppHandle) {
+    if let Some(bar) = app.get_webview_window("topbar") {
+        if let Ok(h) = bar.hwnd() {
+            appbar::remove(HWND(h.0));
+        }
+    }
+    taskbar::show();
+}
 
 #[tauri::command]
 fn quit(app: AppHandle) {
@@ -73,6 +87,8 @@ fn watchdog(bar: WebviewWindow) {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -82,7 +98,7 @@ pub fn run() {
                     let target = MODE_KEYS
                         .iter()
                         .find(|(code, _)| shortcut == &mode_shortcut(*code))
-                        .map(|(_, mode)| * mode);
+                        .map(|(_, mode)| *mode);
                     if let Some(mode) = target {
                         modes::set(app, mode, false);
                     }
@@ -136,18 +152,24 @@ pub fn run() {
             for (code, _) in MODE_KEYS {
                 app.global_shortcut().register(mode_shortcut(code))?;
             }
+            #[cfg(not(debug_assertions))]
+            {
+                use tauri_plugin_autostart::ManagerExt;
+                let _ = app.autolaunch().enable();
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = updater::install_if_available(handle).await {
+                        eprintln!("update check failed: {e}");
+                    }
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("failed to build kumishell")
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                if let Some(bar) = app.get_webview_window("topbar") {
-                    if let Ok(h) = bar.hwnd() {
-                        appbar::remove(HWND(h.0));
-                    }
-                }
-                taskbar::show();
+                cleanup(app);
             }
         });
 }

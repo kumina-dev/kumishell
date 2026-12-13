@@ -199,8 +199,16 @@ fn calendar(url: &str) -> Option<Vec<CalEvent>> {
 fn refresh() -> Agenda {
     let s = crate::settings::get();
     Agenda {
-        issues: s.linear_api_key.as_deref().and_then(linear).unwrap_or_default(),
-        events: s.calendar_ics.as_deref().and_then(calendar).unwrap_or_default(),
+        issues: s
+            .linear_api_key
+            .as_deref()
+            .and_then(linear)
+            .unwrap_or_default(),
+        events: s
+            .calendar_ics
+            .as_deref()
+            .and_then(calendar)
+            .unwrap_or_default(),
     }
 }
 

@@ -49,7 +49,12 @@ impl Default for Settings {
     }
 }
 
-const LEGACY: [&str; 4] = ["secrets.json", "kumidoro.json", "pins.json", "projects.json"];
+const LEGACY: [&str; 4] = [
+    "secrets.json",
+    "kumidoro.json",
+    "pins.json",
+    "projects.json",
+];
 
 fn dir() -> PathBuf {
     PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("kumishell")
@@ -60,7 +65,12 @@ fn path() -> PathBuf {
 }
 
 /// Build settings from the old one-file-per-thing layout. Missing or broken parts fall back to defaults.
-fn migrate(secrets: Option<&str>, kumidoro: Option<&str>, pins: Option<&str>, projects: Option<&str>) -> Settings {
+fn migrate(
+    secrets: Option<&str>,
+    kumidoro: Option<&str>,
+    pins: Option<&str>,
+    projects: Option<&str>,
+) -> Settings {
     let mut s = Settings::default();
     let json = |text: Option<&str>| text.and_then(|t| serde_json::from_str::<Value>(t).ok());
 
@@ -103,8 +113,14 @@ fn load() -> Settings {
             }
         };
     }
-    let [secrets, kumidoro, pins, projects] = LEGACY.map(|name| std::fs::read_to_string(dir().join(name)).ok());
-    let s = migrate(secrets.as_deref(), kumidoro.as_deref(), pins.as_deref(), projects.as_deref());
+    let [secrets, kumidoro, pins, projects] =
+        LEGACY.map(|name| std::fs::read_to_string(dir().join(name)).ok());
+    let s = migrate(
+        secrets.as_deref(),
+        kumidoro.as_deref(),
+        pins.as_deref(),
+        projects.as_deref(),
+    );
     if save(&s).is_ok() {
         for name in LEGACY {
             let _ = std::fs::remove_file(dir().join(name));
@@ -140,7 +156,9 @@ mod tests {
         let s = migrate(
             Some(r#"{ "linearApiKey": "lin_x", "calendarIcs": "https://cal/x.ics" }"#),
             Some(r#"{ "focusMinutes": 50, "breakMinutes": 10 }"#),
-            Some(r#"[{ "name": "Edge", "appId": "MSEdge", "exe": "msedge.exe", "icon": "microsoft-edge" }]"#),
+            Some(
+                r#"[{ "name": "Edge", "appId": "MSEdge", "exe": "msedge.exe", "icon": "microsoft-edge" }]"#,
+            ),
             Some(r#"["kuiske"]"#),
         );
         assert_eq!(s.linear_api_key.as_deref(), Some("lin_x"));
@@ -153,7 +171,12 @@ mod tests {
 
     #[test]
     fn broken_legacy_file_only_loses_its_own_part() {
-        let s = migrate(Some("{ not json"), Some(r#"{ "breakMinutes": 5 }"#), None, Some("nope"));
+        let s = migrate(
+            Some("{ not json"),
+            Some(r#"{ "breakMinutes": 5 }"#),
+            None,
+            Some("nope"),
+        );
         assert_eq!(s.linear_api_key, None);
         assert_eq!(s.break_minutes, 5);
         assert_eq!(s.projects, Vec::<String>::new());
@@ -170,7 +193,12 @@ mod tests {
 
     #[test]
     fn roundtrip_keeps_everything() {
-        let s = migrate(Some(r#"{ "linearApiKey": "k" }"#), None, None, Some(r#"["p"]"#));
+        let s = migrate(
+            Some(r#"{ "linearApiKey": "k" }"#),
+            None,
+            None,
+            Some(r#"["p"]"#),
+        );
         let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
     }
