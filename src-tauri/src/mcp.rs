@@ -1,6 +1,6 @@
 use rmcp::{
     ErrorData as McpError, ServerHandler,
-    handler::server::{router::tool::ToolRouter, wrapper::Parameters},
+    handler::server::wrapper::Parameters,
     model::*,
     schemars, tool, tool_handler, tool_router,
     transport::streamable_http_server::{
@@ -34,7 +34,6 @@ pub struct DurationArgs {
 #[derive(Clone)]
 pub struct Kumidoro {
     app: AppHandle,
-    tool_router: ToolRouter<Kumidoro>,
 }
 
 fn reply(text: String) -> Result<CallToolResult, McpError> {
@@ -46,7 +45,6 @@ impl Kumidoro {
     pub fn new(app: AppHandle) -> Self {
         Self {
             app,
-            tool_router: Self::tool_router(),
         }
     }
 
