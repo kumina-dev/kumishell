@@ -21,4 +21,3 @@ Quit with Ctrl + right-click on the top bar, so the taskbar and reserved screen 
 ## License
 
 [PolyForm Strict 1.0.0](LICENSE.md): free for personal, non-commercial use; no modifications or redistribution.
-The icons in `public/icons` have their own license.

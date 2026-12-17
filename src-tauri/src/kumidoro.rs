@@ -113,7 +113,6 @@ pub fn emit(app: &AppHandle) {
     let _ = app.emit("kumidoro", with(|t| t.status()));
 }
 
-
 pub fn apply_durations(focus_minutes: u64, break_minutes: u64) {
     with(|t| {
         t.focus = Duration::from_secs(focus_minutes.max(1) * 60);

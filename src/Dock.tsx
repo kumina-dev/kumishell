@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import "./Dock.css";
 
 type Item = { id: string; name: string; icon: string | null; pinned: boolean; running: boolean };
@@ -24,7 +24,7 @@ export function Dock() {
 
   const tile = (i: Item) => (
     <button key={i.id} class="item" title={i.name} onClick={() => invoke("dock_activate", { id: i.id })}>
-      {i.icon ? <img src={`/icons/${i.icon}.svg`} alt="" /> : <span class="letter">{i.name[0]}</span>}
+      {i.icon ? <img src={convertFileSrc(i.icon)} alt="" /> : <span class="letter">{i.name[0]}</span>}
       {i.running && <span class="dot" />}
     </button>
   );

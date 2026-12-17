@@ -9,7 +9,19 @@ pub struct Pin {
     pub name: String,
     pub app_id: String,
     pub exe: String,
-    pub icon: String,
+    /// Optional path to an image (exe, ico, png) to use instead of the exe's own icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+}
+
+impl Pin {
+    /// The icon override, if it is a real path. Bare names left over from the old Papirus
+    /// icon set (like "utilities-terminal") are ignored.
+    pub fn icon_override(&self) -> Option<&str> {
+        self.icon
+            .as_deref()
+            .filter(|p| std::path::Path::new(p).is_absolute())
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -31,13 +43,13 @@ impl Default for Settings {
                     name: "File Explorer".into(),
                     app_id: "Microsoft.Windows.Explorer".into(),
                     exe: "explorer.exe".into(),
-                    icon: "system-file-manager".into(),
+                    icon: None,
                 },
                 Pin {
                     name: "Terminal".into(),
                     app_id: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(),
                     exe: "windowsterminal.exe".into(),
-                    icon: "utilities-terminal".into(),
+                    icon: None,
                 },
             ],
             projects: vec![],
@@ -56,7 +68,7 @@ const LEGACY: [&str; 4] = [
     "projects.json",
 ];
 
-fn dir() -> PathBuf {
+pub(crate) fn dir() -> PathBuf {
     PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("kumishell")
 }
 
@@ -201,6 +213,30 @@ mod tests {
         );
         let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
+    }
+
+    #[test]
+    fn papirus_icon_names_are_ignored() {
+        let pins: Vec<Pin> = serde_json::from_str(
+            r#"[{ "name": "Edge", "appId": "MSEdge", "exe": "msedge.exe", "icon": "microsoft-edge" }]"#,
+        )
+        .unwrap();
+        assert_eq!(pins[0].icon_override(), None);
+    }
+
+    #[test]
+    fn icon_path_is_used_as_override() {
+        let pins: Vec<Pin> = serde_json::from_str(
+            r#"[{ "name": "Edge", "appId": "MSEdge", "exe": "msedge.exe", "icon": "C:\\icons\\edge.ico" }]"#,
+        )
+        .unwrap();
+        assert_eq!(pins[0].icon_override(), Some("C:\\icons\\edge.ico"));
+    }
+
+    #[test]
+    fn pin_without_icon_is_written_without_icon() {
+        let v = serde_json::to_value(&Settings::default().pins[0]).unwrap();
+        assert!(v.get("icon").is_none());
     }
 
     #[test]

@@ -3,6 +3,7 @@ mod appbar;
 mod apps;
 mod desktop;
 mod dock;
+mod icons;
 mod kumidoro;
 mod mcp;
 mod media;

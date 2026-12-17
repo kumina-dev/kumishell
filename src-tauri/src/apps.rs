@@ -15,6 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, PWSTR};
 
 use crate::dock;
+use crate::icons::{self, Source};
 
 #[derive(Serialize)]
 pub struct DockItem {
@@ -27,7 +28,9 @@ pub struct DockItem {
 
 struct AppWindow {
     hwnd: HWND,
+    /// Lowercase file name, used as the dock id.
     exe: String,
+    path: String,
 }
 
 const IGNORED_CLASSES: &[&str] = &[
@@ -81,7 +84,8 @@ fn is_app_window(hwnd: HWND) -> bool {
     !IGNORED_CLASSES.contains(&class_name(hwnd).as_str())
 }
 
-fn exe_name(hwnd: HWND) -> Option<(u32, String)> {
+/// The window's process id and full exe path.
+fn exe_path(hwnd: HWND) -> Option<(u32, String)> {
     let mut pid = 0u32;
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
@@ -96,12 +100,7 @@ fn exe_name(hwnd: HWND) -> Option<(u32, String)> {
         );
         let _ = CloseHandle(handle);
         res.ok()?;
-        let path = String::from_utf16_lossy(&buf[..len as usize]);
-        let name = Path::new(&path)
-            .file_name()?
-            .to_string_lossy()
-            .to_lowercase();
-        Some((pid, name))
+        Some((pid, String::from_utf16_lossy(&buf[..len as usize])))
     }
 }
 
@@ -114,8 +113,12 @@ fn app_windows() -> Vec<AppWindow> {
     all.into_iter()
         .filter(|&h| is_app_window(h))
         .filter_map(|h| {
-            let (pid, exe) = exe_name(h)?;
-            (pid != own).then_some(AppWindow { hwnd: h, exe })
+            let (pid, path) = exe_path(h)?;
+            let exe = Path::new(&path)
+                .file_name()?
+                .to_string_lossy()
+                .to_lowercase();
+            (pid != own).then_some(AppWindow { hwnd: h, exe, path })
         })
         .collect()
 }
@@ -136,11 +139,26 @@ pub fn dock_items() -> Vec<DockItem> {
         .into_iter()
         .map(|p| {
             let exe = p.exe.to_lowercase();
+            let win = wins.iter().find(|w| w.exe == exe);
+            let icon = match p.icon_override() {
+                Some(file) => icons::get(
+                    &icons::key(&exe, Some(file)),
+                    vec![Source::Image(file.into())],
+                ),
+                None => {
+                    let mut sources: Vec<Source> = win
+                        .map(|w| Source::Exe(w.path.clone()))
+                        .into_iter()
+                        .collect();
+                    sources.push(Source::App(p.app_id.clone()));
+                    icons::get(&icons::key(&exe, None), sources)
+                }
+            };
             DockItem {
-                running: wins.iter().any(|w| w.exe == exe),
+                running: win.is_some(),
                 id: exe,
                 name: p.name,
-                icon: Some(p.icon),
+                icon,
                 pinned: true,
             }
         })
@@ -154,7 +172,7 @@ pub fn dock_items() -> Vec<DockItem> {
         others.push(DockItem {
             id: w.exe.clone(),
             name: pretty(&w.exe),
-            icon: None,
+            icon: icons::get(&icons::key(&w.exe, None), vec![Source::Exe(w.path.clone())]),
             pinned: false,
             running: true,
         });
