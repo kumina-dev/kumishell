@@ -113,9 +113,6 @@ pub fn emit(app: &AppHandle) {
     let _ = app.emit("kumidoro", with(|t| t.status()));
 }
 
-pub fn is_idle() -> bool {
-    with(|t| t.phase == Phase::Idle)
-}
 
 pub fn apply_durations(focus_minutes: u64, break_minutes: u64) {
     with(|t| {
@@ -155,7 +152,7 @@ fn notify(app: &AppHandle, transition: Transition, label: Option<String>) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
-// Plain functions so the MCP server and mode switcher can use the same logic later.
+// Plain functions so the MCP server can use the same logic.
 pub fn start(label: Option<String>, minutes: Option<u64>) {
     with(|t| t.start(label, minutes, Instant::now()));
 }

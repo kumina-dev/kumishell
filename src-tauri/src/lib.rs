@@ -6,7 +6,6 @@ mod dock;
 mod kumidoro;
 mod mcp;
 mod media;
-mod modes;
 mod settings;
 mod stats;
 mod taskbar;
@@ -15,21 +14,6 @@ mod updater;
 use std::{thread, time::Duration};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewWindow};
 use windows::Win32::Foundation::HWND;
-
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-
-const MODE_KEYS: [(Code, modes::Mode); 3] = [
-    (Code::Digit1, modes::Mode::Koodaus),
-    (Code::Digit2, modes::Mode::Fokus),
-    (Code::Digit3, modes::Mode::Vapaa),
-];
-
-fn mode_shortcut(code: Code) -> Shortcut {
-    Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT),
-        code,
-    )
-}
 
 pub(crate) const BAR_HEIGHT: f64 = 32.0;
 
@@ -89,22 +73,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, shortcut, event| {
-                    if event.state() != ShortcutState::Pressed {
-                        return;
-                    }
-                    let target = MODE_KEYS
-                        .iter()
-                        .find(|(code, _)| shortcut == &mode_shortcut(*code))
-                        .map(|(_, mode)| *mode);
-                    if let Some(mode) = target {
-                        modes::set(app, mode, false);
-                    }
-                })
-                .build(),
-        )
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             media::now_playing,
@@ -120,9 +88,6 @@ pub fn run() {
             kumidoro::kumidoro_resume,
             kumidoro::kumidoro_stop,
             kumidoro::kumidoro_status,
-            modes::mode_get,
-            modes::mode_set,
-            modes::mode_next,
             quit
         ])
         .setup(|app| {
@@ -148,10 +113,6 @@ pub fn run() {
             agenda::start(app.handle().clone());
             kumidoro::start_loop(app.handle().clone());
             mcp::start(app.handle().clone());
-            modes::restore(app.handle());
-            for (code, _) in MODE_KEYS {
-                app.global_shortcut().register(mode_shortcut(code))?;
-            }
             #[cfg(not(debug_assertions))]
             {
                 use tauri_plugin_autostart::ManagerExt;

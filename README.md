@@ -6,7 +6,6 @@ A custom shell for Windows 11: top bar, autohiding dock and an interactive deskt
 - **Dock** with pinned and running apps
 - **Desktop** with clock, projects, now playing, calendar, Linear issues and system stats
 - **Kumidoro**, a pomodoro timer that never shows time left, controllable from Claude Code over MCP (`http://127.0.0.1:7341/mcp`)
-- **Modes** (Koodaus / Fokus / Vapaa) on `Ctrl+Shift+Alt+1/2/3`
 
 Settings live in `%APPDATA%\kumishell\settings.json`.
 

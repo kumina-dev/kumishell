@@ -46,11 +46,6 @@ body {
   justify-content: flex-end;
 }
 
-.mode {
-  color: var(--accent);
-  font-weight: 600;
-}
-
 .center {
   color: var(--muted);
 }
@@ -91,10 +86,6 @@ body {
 
 .bar button:hover {
   background: rgba(255, 255, 255, 0.08);
-}
-
-.mode {
-  cursor: pointer;
 }
 
 .kd {

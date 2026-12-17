@@ -1,7 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useMode, MODE_NAMES } from "./mode";
 
 type NowPlaying = { title: string; artist: string; playing: boolean };
 
@@ -50,7 +49,6 @@ export function App() {
   const now = useClock();
   const np = useNowPlaying();
   const kd = useKumidoro();
-  const mode = useMode();
   const time = now.toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
   const date = now.toLocaleDateString("fi-FI", { weekday: "short", day: "numeric", month: "numeric" });
   const media = (action: string) => invoke("media_action", { action });
@@ -64,7 +62,6 @@ export function App() {
       }}
     >
       <div className="left">
-        <span class="mode" onClick={() => invoke("mode_next")}>{MODE_NAMES[mode]}</span>
         {kd && kd.phase !== "idle" && <span className={`kd ${kd.phase}`}>{kumidoroText(kd)}</span>}
       </div>
 
@@ -73,7 +70,7 @@ export function App() {
       </div>
 
       <div className="right">
-        {mode !== "fokus" && np?.title && (
+        {np?.title && (
           <div className="media">
             <span className="track">
               {np.title}

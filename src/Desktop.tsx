@@ -1,7 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useMode } from "./mode";
 import "./Desktop.css";
 
 type NowPlaying = { title: string; artist: string; playing: boolean; art: string | null };
@@ -44,8 +43,6 @@ const rate = (b: number) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB/s` : `${Math
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
 
 export function Desktop() {
-  const mode = useMode();
-  
   const [now, setNow] = useState(new Date());
   const [projects, setProjects] = useState<string[]>([]);
   const np = useEvent<NowPlaying>("now-playing", () => invoke("now_playing"));
@@ -91,18 +88,14 @@ export function Desktop() {
       </section>
 
       <section className="corner bl">
-        {mode !== "vapaa" && (
-          <>
-            <h2>Projektit</h2>
-            <ul class="projects">
-              {projects.map((p) => (
-                <li key={p}>
-                  <button onClick={() => invoke("open_project", { name: p })}>{p}</button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        <h2>Projektit</h2>
+        <ul class="projects">
+          {projects.map((p) => (
+            <li key={p}>
+              <button onClick={() => invoke("open_project", { name: p })}>{p}</button>
+            </li>
+          ))}
+        </ul>
         {np?.title && (
           <div class="np">
             {np.art && <img src={np.art} alt="" />}
@@ -115,7 +108,7 @@ export function Desktop() {
       </section>
 
       <section class="corner br">
-        {mode !== "vapaa" && agenda && agenda.issues.length > 0 && (
+        {agenda && agenda.issues.length > 0 && (
           <div class="issues">
             <h2>Linear</h2>
             {agenda.issues.map((i) => (
