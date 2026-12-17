@@ -80,6 +80,7 @@ pub fn run() {
             media::media_action,
             apps::dock_items,
             apps::dock_activate,
+            apps::dock_menu,
             dock::dock_resize,
             desktop::projects,
             desktop::open_project,
@@ -91,6 +92,7 @@ pub fn run() {
             kumidoro::kumidoro_status,
             quit
         ])
+        .on_menu_event(|_, event| apps::on_menu_event(event.id().as_ref()))
         .setup(|app| {
             let bar = app
                 .get_webview_window("topbar")

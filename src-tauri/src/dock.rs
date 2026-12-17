@@ -7,9 +7,10 @@ use std::{
 use tauri::{LogicalSize, PhysicalPosition, WebviewWindow};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, SW_HIDE,
-    SW_SHOWNOACTIVATE, ShowWindow,
+    FindWindowW, GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+    IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow,
 };
+use windows::core::w;
 
 const DOCK_HEIGHT: f64 = 72.0;
 const DOCK_MARGIN: f64 = 6.0;
@@ -28,6 +29,14 @@ fn pid_of(hwnd: HWND) -> u32 {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
     }
     pid
+}
+
+/// Whether one of our context menus is open. "#32768" is the window class of every Win32 popup menu.
+fn menu_open(own_pid: u32) -> bool {
+    unsafe {
+        FindWindowW(w!("#32768"), None)
+            .is_ok_and(|m| IsWindowVisible(m).as_bool() && pid_of(m) == own_pid)
+    }
 }
 
 pub fn start(dock: WebviewWindow) -> tauri::Result<()> {
@@ -67,7 +76,7 @@ pub fn start(dock: WebviewWindow) -> tauri::Result<()> {
                 let _ = GetWindowRect(hwnd, &mut rc);
                 let near = pt.x >= rc.left - 24 && pt.x <= rc.right + 24 && pt.y >= rc.top - 24;
 
-                if near {
+                if near || menu_open(own_pid) {
                     away_since = None;
                 } else if away_since.get_or_insert_with(Instant::now).elapsed() > HIDE_DELAY {
                     let _ = ShowWindow(hwnd, SW_HIDE);

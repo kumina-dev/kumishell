@@ -1,13 +1,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, RwLock};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Pin {
     pub name: String,
-    pub app_id: String,
+    /// AppUserModelID; when set, the app is launched through it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<String>,
+    /// Full exe path, or just the file name for pins from older versions.
     pub exe: String,
     /// Optional path to an image (exe, ico, png) to use instead of the exe's own icon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15,12 +18,23 @@ pub struct Pin {
 }
 
 impl Pin {
+    /// Dock id: the exe's lowercase file name, which is how running windows are matched.
+    pub fn id(&self) -> String {
+        Path::new(&self.exe)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    }
+
+    /// The exe's full path, if known.
+    pub fn launch_path(&self) -> Option<String> {
+        Path::new(&self.exe).is_absolute().then(|| self.exe.clone())
+    }
+
     /// The icon override, if it is a real path. Bare names left over from the old Papirus
     /// icon set (like "utilities-terminal") are ignored.
     pub fn icon_override(&self) -> Option<&str> {
-        self.icon
-            .as_deref()
-            .filter(|p| std::path::Path::new(p).is_absolute())
+        self.icon.as_deref().filter(|p| Path::new(p).is_absolute())
     }
 }
 
@@ -41,13 +55,13 @@ impl Default for Settings {
             pins: vec![
                 Pin {
                     name: "File Explorer".into(),
-                    app_id: "Microsoft.Windows.Explorer".into(),
+                    app_id: Some("Microsoft.Windows.Explorer".into()),
                     exe: "explorer.exe".into(),
                     icon: None,
                 },
                 Pin {
                     name: "Terminal".into(),
-                    app_id: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into(),
+                    app_id: Some("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App".into()),
                     exe: "windowsterminal.exe".into(),
                     icon: None,
                 },
@@ -177,7 +191,7 @@ mod tests {
         assert_eq!(s.calendar_ics.as_deref(), Some("https://cal/x.ics"));
         assert_eq!((s.focus_minutes, s.break_minutes), (50, 10));
         assert_eq!(s.pins.len(), 1);
-        assert_eq!(s.pins[0].app_id, "MSEdge");
+        assert_eq!(s.pins[0].app_id.as_deref(), Some("MSEdge"));
         assert_eq!(s.projects, vec!["kuiske"]);
     }
 
@@ -213,6 +227,33 @@ mod tests {
         );
         let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
+    }
+
+    #[test]
+    fn id_is_lowercase_file_name_for_names_and_paths() {
+        let pins: Vec<Pin> = serde_json::from_str(
+            r#"[
+                { "name": "Edge", "exe": "msedge.exe" },
+                { "name": "Code", "exe": "C:\\Apps\\VS Code\\Code.exe" }
+            ]"#,
+        )
+        .unwrap();
+        assert_eq!(pins[0].id(), "msedge.exe");
+        assert_eq!(pins[1].id(), "code.exe");
+    }
+
+    #[test]
+    fn only_full_paths_are_launched_directly() {
+        let pins: Vec<Pin> = serde_json::from_str(
+            r#"[
+                { "name": "Edge", "exe": "msedge.exe" },
+                { "name": "Code", "exe": "C:\\Apps\\Code.exe" }
+            ]"#,
+        )
+        .unwrap();
+        assert_eq!(pins[0].launch_path(), None);
+        assert_eq!(pins[1].launch_path().as_deref(), Some("C:\\Apps\\Code.exe"));
+        assert_eq!(pins[0].app_id, None);
     }
 
     #[test]

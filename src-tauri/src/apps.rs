@@ -2,20 +2,31 @@ use serde::Serialize;
 use std::ffi::c_void;
 use std::path::Path;
 use std::process::Command;
+use tauri::menu::{Menu, MenuItem};
+use tauri::{AppHandle, WebviewWindow};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
+use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
+use windows::Win32::UI::Shell::{
+    BHID_EnumItems, IEnumShellItems, IShellItem, SHCreateItemFromParsingName, SIGDN,
+    SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetWindow, GetWindowLongPtrW,
     GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_MINIMIZE,
     SW_RESTORE, SetForegroundWindow, ShowWindow, WS_EX_TOOLWINDOW,
 };
-use windows::core::{BOOL, PWSTR};
+use windows::core::{BOOL, HSTRING, PWSTR};
 
 use crate::dock;
 use crate::icons::{self, Source};
+use crate::settings::{self, Pin};
 
 #[derive(Serialize)]
 pub struct DockItem {
@@ -28,6 +39,7 @@ pub struct DockItem {
 
 struct AppWindow {
     hwnd: HWND,
+    pid: u32,
     /// Lowercase file name, used as the dock id.
     exe: String,
     path: String,
@@ -40,8 +52,8 @@ const IGNORED_CLASSES: &[&str] = &[
     "Shell_SecondaryTrayWnd",
 ];
 
-fn pins() -> Vec<crate::settings::Pin> {
-    crate::settings::get().pins
+fn pins() -> Vec<Pin> {
+    settings::get().pins
 }
 
 unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -118,7 +130,12 @@ fn app_windows() -> Vec<AppWindow> {
                 .file_name()?
                 .to_string_lossy()
                 .to_lowercase();
-            (pid != own).then_some(AppWindow { hwnd: h, exe, path })
+            (pid != own).then_some(AppWindow {
+                hwnd: h,
+                pid,
+                exe,
+                path,
+            })
         })
         .collect()
 }
@@ -138,7 +155,7 @@ pub fn dock_items() -> Vec<DockItem> {
     let mut items: Vec<DockItem> = pins()
         .into_iter()
         .map(|p| {
-            let exe = p.exe.to_lowercase();
+            let exe = p.id();
             let win = wins.iter().find(|w| w.exe == exe);
             let icon = match p.icon_override() {
                 Some(file) => icons::get(
@@ -146,11 +163,11 @@ pub fn dock_items() -> Vec<DockItem> {
                     vec![Source::Image(file.into())],
                 ),
                 None => {
-                    let mut sources: Vec<Source> = win
-                        .map(|w| Source::Exe(w.path.clone()))
-                        .into_iter()
-                        .collect();
-                    sources.push(Source::App(p.app_id.clone()));
+                    let path = win.map(|w| w.path.clone()).or(p.launch_path());
+                    let mut sources: Vec<Source> = path.map(Source::Exe).into_iter().collect();
+                    if let Some(id) = &p.app_id {
+                        sources.push(Source::App(id.clone()));
+                    }
                     icons::get(&icons::key(&exe, None), sources)
                 }
             };
@@ -198,9 +215,198 @@ pub fn dock_activate(id: String) {
         }
         return;
     }
-    if let Some(p) = pins().into_iter().find(|p| p.exe.to_lowercase() == id) {
-        let _ = Command::new("explorer.exe")
-            .arg(format!("shell:AppsFolder\\{}", p.app_id))
-            .spawn();
+    if let Some(p) = pins().into_iter().find(|p| p.id() == id) {
+        launch(&p);
+    }
+}
+
+/// Start a pin that isn't running: by AUMID when it has one, otherwise by its exe.
+fn launch(p: &Pin) {
+    let started = match &p.app_id {
+        Some(aumid) => Command::new("explorer.exe")
+            .arg(format!("shell:AppsFolder\\{aumid}"))
+            .spawn(),
+        None => {
+            let mut cmd = Command::new(&p.exe);
+            if let Some(dir) = p
+                .launch_path()
+                .as_deref()
+                .and_then(|e| Path::new(e).parent())
+            {
+                cmd.current_dir(dir);
+            }
+            cmd.spawn()
+        }
+    };
+    if let Err(e) = started {
+        eprintln!("launching {} failed: {e}", p.exe);
+    }
+}
+
+fn launchable(aumid: &str) -> bool {
+    let item = HSTRING::from(format!("shell:AppsFolder\\{aumid}"));
+    !aumid.is_empty()
+        && unsafe { SHCreateItemFromParsingName::<_, _, IShellItem>(&item, None) }.is_ok()
+}
+
+/// The AUMID the window sets on itself. Most unpackaged apps set it process-wide instead,
+/// where other processes can't read it.
+fn window_aumid(hwnd: HWND) -> Option<String> {
+    unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
+        Some(store.GetValue(&PKEY_AppUserModel_ID).ok()?.to_string())
+    }
+}
+
+/// The AUMID of a packaged (Store) app's process.
+fn package_aumid(pid: u32) -> Option<String> {
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        let res = GetApplicationUserModelId(handle, &mut len, Some(PWSTR(buf.as_mut_ptr())));
+        let _ = CloseHandle(handle);
+        res.ok().ok()?;
+        // `len` counts the terminating null.
+        Some(String::from_utf16_lossy(
+            &buf[..len.saturating_sub(1) as usize],
+        ))
+    }
+}
+
+fn shell_name(item: &IShellItem, kind: SIGDN) -> Option<String> {
+    unsafe {
+        let p = item.GetDisplayName(kind).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const c_void));
+        s
+    }
+}
+
+/// Every app in the Start menu as (display name, AUMID).
+fn start_menu_apps() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    unsafe {
+        let Ok(folder) = SHCreateItemFromParsingName::<_, _, IShellItem>(
+            &HSTRING::from("shell:AppsFolder"),
+            None,
+        ) else {
+            return out;
+        };
+        let Ok(items) = folder.BindToHandler::<_, IEnumShellItems>(None, &BHID_EnumItems) else {
+            return out;
+        };
+        loop {
+            let mut batch = [None];
+            let mut fetched = 0;
+            if items.Next(&mut batch, Some(&mut fetched)).is_err() || fetched == 0 {
+                break;
+            }
+            let Some(item) = batch[0].take() else { break };
+            if let (Some(name), Some(id)) = (
+                shell_name(&item, SIGDN_NORMALDISPLAY),
+                shell_name(&item, SIGDN_PARENTRELATIVEPARSING),
+            ) {
+                out.push((name, id));
+            }
+        }
+    }
+    out
+}
+
+/// The Start menu app whose name is the exe's name, like "Discord" for discord.exe. A guess,
+/// but the only way to find the AUMID of apps like Discord whose exe moves on every update.
+fn match_by_name(apps: &[(String, String)], exe: &str) -> Option<String> {
+    let stem = exe.to_lowercase();
+    let stem = stem.trim_end_matches(".exe");
+    apps.iter()
+        .find(|(name, _)| name.to_lowercase() == stem)
+        .map(|(_, id)| id.clone())
+}
+
+/// The best AUMID for a running app, or None to launch it by its exe. Some Start menu
+/// entries use the exe path as their id; that adds nothing over the exe, so it is skipped.
+fn aumid(w: &AppWindow) -> Option<String> {
+    window_aumid(w.hwnd)
+        .filter(|id| launchable(id))
+        .or_else(|| package_aumid(w.pid))
+        .or_else(|| match_by_name(&start_menu_apps(), &w.exe).filter(|id| launchable(id)))
+        .filter(|id| !id.eq_ignore_ascii_case(&w.path))
+}
+
+/// Pin a running app, remembering its AUMID (if any) and full exe path.
+pub fn pin(id: &str) {
+    let Some(w) = app_windows().into_iter().find(|w| w.exe == id) else {
+        return;
+    };
+    let pin = Pin {
+        name: pretty(&w.exe),
+        app_id: aumid(&w),
+        exe: w.path,
+        icon: None,
+    };
+    settings::update(|s| {
+        if !s.pins.iter().any(|p| p.id() == id) {
+            s.pins.push(pin);
+        }
+    });
+}
+
+pub fn unpin(id: &str) {
+    settings::update(|s| s.pins.retain(|p| p.id() != id));
+}
+
+#[tauri::command]
+pub async fn dock_menu(
+    app: AppHandle,
+    window: WebviewWindow,
+    id: String,
+    pinned: bool,
+) -> Result<(), String> {
+    let show = || -> tauri::Result<()> {
+        let item = if pinned {
+            MenuItem::with_id(&app, format!("unpin:{id}"), "Irrota", true, None::<&str>)?
+        } else {
+            MenuItem::with_id(&app, format!("pin:{id}"), "Kiinnitä", true, None::<&str>)?
+        };
+        window.popup_menu(&Menu::with_items(&app, &[&item])?)
+    };
+    show().map_err(|e| e.to_string())
+}
+
+/// Handles the dock menu's items; other menus' events are ignored.
+pub fn on_menu_event(id: &str) {
+    if let Some(app) = id.strip_prefix("pin:") {
+        pin(app);
+    } else if let Some(app) = id.strip_prefix("unpin:") {
+        unpin(app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn apps() -> Vec<(String, String)> {
+        vec![
+            ("Discord".into(), "com.squirrel.Discord.Discord".into()),
+            (
+                "Visual Studio Code".into(),
+                "Microsoft.VisualStudioCode".into(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn start_menu_name_matches_exe_case_insensitively() {
+        assert_eq!(
+            match_by_name(&apps(), "discord.exe").as_deref(),
+            Some("com.squirrel.Discord.Discord")
+        );
+    }
+
+    #[test]
+    fn start_menu_name_must_match_exactly() {
+        assert_eq!(match_by_name(&apps(), "code.exe"), None);
     }
 }
