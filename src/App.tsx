@@ -2,8 +2,8 @@ import { useEffect, useState } from "preact/hooks";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-/** Segoe Fluent Icons code points. */
-const ICON = { settings: "\uE713", controlCenter: "\uE9E9" };
+/** Segoe Fluent Icons code points. The control center (E9E9) comes back in 0.3.0. */
+const ICON = { settings: "\uE713" };
 
 function useClock() {
   const [now, setNow] = useState(new Date());
@@ -57,9 +57,6 @@ export function App() {
       <div className="right">
         <button class="icon" title="Asetukset" onClick={() => invoke("open_settings")}>
           {ICON.settings}
-        </button>
-        <button class="icon" title="Ohjauskeskus">
-          {ICON.controlCenter}
         </button>
         <span class="clock">
           {date} <strong>{time}</strong>
