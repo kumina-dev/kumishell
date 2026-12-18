@@ -2,7 +2,8 @@ import { useEffect, useState } from "preact/hooks";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-type NowPlaying = { title: string; artist: string; playing: boolean };
+/** Segoe Fluent Icons code points. */
+const ICON = { settings: "\uE713", controlCenter: "\uE9E9" };
 
 function useClock() {
   const [now, setNow] = useState(new Date());
@@ -11,18 +12,6 @@ function useClock() {
     return () => clearInterval(t);
   }, []);
   return now;
-}
-
-function useNowPlaying() {
-  const [np, setNp] = useState<NowPlaying | null>(null);
-  useEffect(() => {
-    invoke<NowPlaying>("now_playing").then(setNp);
-    const unlisten = listen<NowPlaying>("now-playing", (e) => setNp(e.payload));
-    return () => {
-      unlisten.then((f) => f());
-    };
-  }, []);
-  return np;
 }
 
 type Kumidoro = { phase: "idle" | "focus" | "break"; label: string | null; paused: boolean };
@@ -47,11 +36,9 @@ function kumidoroText(k: Kumidoro) {
 
 export function App() {
   const now = useClock();
-  const np = useNowPlaying();
   const kd = useKumidoro();
   const time = now.toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
   const date = now.toLocaleDateString("fi-FI", { weekday: "short", day: "numeric", month: "numeric" });
-  const media = (action: string) => invoke("media_action", { action });
 
   return (
     <div
@@ -65,22 +52,18 @@ export function App() {
         {kd && kd.phase !== "idle" && <span className={`kd ${kd.phase}`}>{kumidoroText(kd)}</span>}
       </div>
 
-      <div class="center">
-        {date} <strong>{time}</strong>
-      </div>
+      <div class="center" />
 
       <div className="right">
-        {np?.title && (
-          <div className="media">
-            <span className="track">
-              {np.title}
-              <span className="artist"> · {np.artist}</span>
-            </span>
-            <button onClick={() => media("prev")}>⏮︎</button>
-            <button onClick={() => media("toggle")}>{np.playing ? "⏸︎" : "▶︎"}</button>
-            <button onClick={() => media("next")}>⏭︎</button>
-          </div>
-        )}
+        <button class="icon" title="Asetukset">
+          {ICON.settings}
+        </button>
+        <button class="icon" title="Ohjauskeskus">
+          {ICON.controlCenter}
+        </button>
+        <span class="clock">
+          {date} <strong>{time}</strong>
+        </span>
       </div>
     </div>
   );
