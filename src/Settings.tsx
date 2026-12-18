@@ -54,10 +54,13 @@ export function SettingsView() {
   const [s, setS] = useState<Settings | null>(null);
   const [version, setVersion] = useState("");
   const [newProject, setNewProject] = useState("");
+  const [wallpaper, setWallpaper] = useState<string | null>(null);
+  const [wallpaperError, setWallpaperError] = useState<string | null>(null);
 
   useEffect(() => {
     invoke<Settings>("settings_get").then(setS);
     getVersion().then(setVersion);
+    invoke<string | null>("wallpaper_get").then(setWallpaper);
     const unlisten = listen<Settings>("settings", (e) => setS(e.payload));
     return () => {
       unlisten.then((f) => f());
@@ -72,6 +75,13 @@ export function SettingsView() {
   };
   const removePin = (index: number) => patch({ pins: s.pins.filter((_, i) => i !== index) });
 
+  const pickWallpaper = () => {
+    setWallpaperError(null);
+    invoke<string | null>("wallpaper_pick")
+      .then((path) => path && setWallpaper(path))
+      .catch(() => setWallpaperError("Taustakuvan vaihtaminen epäonnistui."));
+  };
+
   const addProject = () => {
     const name = newProject.trim();
     if (!name || s.projects.includes(name)) return;
@@ -82,6 +92,18 @@ export function SettingsView() {
   return (
     <div class="settings">
       <h1>Asetukset</h1>
+
+      <section>
+        <h2>Taustakuva</h2>
+        <div class="row">
+          <div class="pin">
+            <span>{wallpaper ? wallpaper.split("\\").pop() : "Ei taustakuvaa"}</span>
+            {wallpaper && <span class="sub">{wallpaper}</span>}
+          </div>
+          <button onClick={pickWallpaper}>Selaa…</button>
+        </div>
+        {wallpaperError && <p class="hint">{wallpaperError}</p>}
+      </section>
 
       <section>
         <h2>Pinnit</h2>

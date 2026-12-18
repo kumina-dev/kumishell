@@ -11,6 +11,7 @@ mod settings;
 mod stats;
 mod taskbar;
 mod updater;
+mod wallpaper;
 
 use std::{thread, time::Duration};
 use tauri::window::Color;
@@ -118,6 +119,8 @@ pub fn run() {
             settings::settings_get,
             settings::settings_patch,
             open_settings,
+            wallpaper::wallpaper_get,
+            wallpaper::wallpaper_pick,
             quit
         ])
         .on_menu_event(|_, event| apps::on_menu_event(event.id().as_ref()))
