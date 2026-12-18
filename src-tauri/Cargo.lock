@@ -2113,6 +2113,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-updater",
  "tokio",
+ "window-vibrancy",
  "windows 0.101.0",
 ]
 

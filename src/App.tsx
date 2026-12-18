@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 /** Segoe Fluent Icons code points. The control center (E9E9) comes back in 0.3.0. */
-const ICON = { settings: "\uE713" };
+const ICON = { settings: "\uE713", focus: "\uE916", rest: "\uEC32", paused: "\uE769" };
 
 function useClock() {
   const [now, setNow] = useState(new Date());
@@ -28,10 +28,10 @@ function useKumidoro() {
   return state;
 }
 
-function kumidoroText(k: Kumidoro) {
-  if (k.paused) return "pysäytetty";
-  if (k.phase === "break") return "○ tauko";
-  return `● fokus${k.label ? ` · ${k.label}` : ""}`;
+function kumidoroParts(k: Kumidoro): [string, string] {
+  if (k.paused) return [ICON.paused, "pysäytetty"];
+  if (k.phase === "break") return [ICON.rest, "tauko"];
+  return [ICON.focus, `fokus${k.label ? ` · ${k.label}` : ""}`];
 }
 
 export function App() {
@@ -49,7 +49,12 @@ export function App() {
       }}
     >
       <div className="left">
-        {kd && kd.phase !== "idle" && <span className={`kd ${kd.phase}`}>{kumidoroText(kd)}</span>}
+        {kd && kd.phase !== "idle" && (
+          <span className={`kd ${kd.phase}`}>
+            <span class="glyph">{kumidoroParts(kd)[0]}</span>
+            {kumidoroParts(kd)[1]}
+          </span>
+        )}
       </div>
 
       <div class="center" />

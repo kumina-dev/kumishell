@@ -10,6 +10,7 @@ mod media;
 mod settings;
 mod stats;
 mod taskbar;
+mod theme;
 mod updater;
 mod wallpaper;
 
@@ -48,7 +49,12 @@ async fn open_settings(app: AppHandle) -> Result<(), String> {
             .title("Asetukset")
             .inner_size(760.0, 620.0)
             .min_inner_size(560.0, 420.0)
-            .background_color(Color(32, 33, 37, 255))
+            .background_color(match theme::current() {
+                Some(t) if !t.is_dark() => Color(243, 243, 243, 255),
+                _ => Color(32, 32, 32, 255),
+            })
+            .browser_accelerator_keys(false)
+            .zoom_hotkeys_enabled(false)
             .center()
             .build()
             .map_err(|e| e.to_string())?,
@@ -119,6 +125,7 @@ pub fn run() {
             settings::settings_get,
             settings::settings_patch,
             open_settings,
+            theme::theme_get,
             wallpaper::wallpaper_get,
             wallpaper::wallpaper_pick,
             quit
@@ -126,6 +133,9 @@ pub fn run() {
         .on_menu_event(|_, event| apps::on_menu_event(event.id().as_ref()))
         .setup(|app| {
             settings::init(app.handle().clone());
+            if let Err(e) = theme::start(app.handle().clone()) {
+                eprintln!("theme tracking failed: {e}");
+            }
             let bar = app
                 .get_webview_window("topbar")
                 .expect("topbar window missing");

@@ -23,7 +23,9 @@
         "alwaysOnTop": true,
         "shadow": false,
         "focus": false,
-        "visible": false
+        "visible": false,
+        "browserAcceleratorKeys": false,
+        "zoomHotkeysEnabled": false
       },
       {
         "label": "dock",
@@ -37,7 +39,9 @@
         "alwaysOnTop": true,
         "shadow": false,
         "focus": false,
-        "visible": false
+        "visible": false,
+        "browserAcceleratorKeys": false,
+        "zoomHotkeysEnabled": false
       },
       {
         "label": "desktop",
@@ -50,7 +54,9 @@
         "skipTaskbar": true,
         "shadow": false,
         "focus": false,
-        "visible": false
+        "visible": false,
+        "browserAcceleratorKeys": false,
+        "zoomHotkeysEnabled": false
       }
     ],
     "security": {

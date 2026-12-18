@@ -131,7 +131,8 @@ export function Desktop() {
             </div>
             <div>{stats.disks.map((d) => `${d.name} ${size(d.free)}`).join(" · ")} vapaana</div>
             <div>
-              ↓ {rate(stats.down)} · ↑ {rate(stats.up)}
+              <span class="glyph">{"\uE74B"}</span> {rate(stats.down)} · <span class="glyph">{"\uE74A"}</span>{" "}
+              {rate(stats.up)}
             </div>
           </div>
         )}

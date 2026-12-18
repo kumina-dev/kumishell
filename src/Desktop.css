@@ -25,7 +25,7 @@
   opacity: 0.75;
 }
 
-h2 {
+.desk h2 {
   margin-bottom: 10px;
   font-size: 11px;
   font-weight: 600;
@@ -105,7 +105,7 @@ h2 {
   color: var(--accent);
 }
 
-.empty {
+.desk .empty {
   font-size: 14px;
   opacity: 0.5;
 }

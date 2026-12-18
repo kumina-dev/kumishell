@@ -30,7 +30,7 @@ export function Dock() {
   }, []);
 
   useLayoutEffect(() => {
-    if (ref.current) invoke("dock_resize", { width: ref.current.offsetWidth + 16 });
+    if (ref.current) invoke("dock_resize", { width: ref.current.offsetWidth });
   }, [items.length]);
 
   const pinned = items.filter((i) => i.pinned);

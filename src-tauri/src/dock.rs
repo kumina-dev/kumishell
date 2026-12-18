@@ -6,13 +6,17 @@ use std::{
 };
 use tauri::{LogicalSize, PhysicalPosition, WebviewWindow};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
     IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow,
 };
 use windows::core::w;
 
-const DOCK_HEIGHT: f64 = 72.0;
+/// The window is the dock itself, so the acrylic backdrop and rounded corners fit it.
+const DOCK_HEIGHT: f64 = 64.0;
 const DOCK_MARGIN: f64 = 6.0;
 const HIDE_DELAY: Duration = Duration::from_millis(400);
 
@@ -41,6 +45,17 @@ fn menu_open(own_pid: u32) -> bool {
 
 pub fn start(dock: WebviewWindow) -> tauri::Result<()> {
     let raw = dock.hwnd()?.0 as isize;
+    if let Err(e) = window_vibrancy::apply_acrylic(&dock, None) {
+        eprintln!("dock acrylic failed: {e}");
+    }
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            HWND(raw as *mut c_void),
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &DWMWCP_ROUND as *const _ as *const c_void,
+            std::mem::size_of_val(&DWMWCP_ROUND) as u32,
+        );
+    }
     let mon = dock.primary_monitor()?.expect("no monitor");
     let bottom = mon.position().y + mon.size().height as i32;
     let own_pid = std::process::id();
