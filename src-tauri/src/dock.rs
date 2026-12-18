@@ -5,13 +5,14 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{LogicalSize, PhysicalPosition, WebviewWindow};
-use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
 };
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
-    IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE, ShowWindow,
+    IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE, SendMessageW, ShowWindow, WM_NCACTIVATE,
 };
 use windows::core::w;
 
@@ -43,6 +44,24 @@ fn menu_open(own_pid: u32) -> bool {
     }
 }
 
+/// Windows draws the acrylic backdrop as a flat colour while a window is inactive, and the dock
+/// never activates. Keep its frame in the active state; this does not take focus.
+unsafe extern "system" fn keep_active(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    let wparam = if msg == WM_NCACTIVATE {
+        WPARAM(1)
+    } else {
+        wparam
+    };
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
 pub fn start(dock: WebviewWindow) -> tauri::Result<()> {
     let raw = dock.hwnd()?.0 as isize;
     if let Err(e) = window_vibrancy::apply_acrylic(&dock, None) {
@@ -55,6 +74,10 @@ pub fn start(dock: WebviewWindow) -> tauri::Result<()> {
             &DWMWCP_ROUND as *const _ as *const c_void,
             std::mem::size_of_val(&DWMWCP_ROUND) as u32,
         );
+        // Runs on the window's own thread, as subclassing requires.
+        let hwnd = HWND(raw as *mut c_void);
+        let _ = SetWindowSubclass(hwnd, Some(keep_active), 1, 0);
+        SendMessageW(hwnd, WM_NCACTIVATE, Some(WPARAM(1)), Some(LPARAM(0)));
     }
     let mon = dock.primary_monitor()?.expect("no monitor");
     let bottom = mon.position().y + mon.size().height as i32;
