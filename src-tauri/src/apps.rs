@@ -356,6 +356,20 @@ pub fn unpin(id: &str) {
     settings::update(|s| s.pins.retain(|p| p.id() != id));
 }
 
+/// Put pins in the order of `ids`. Pins missing from `ids` keep their relative order at the end.
+fn reorder(pins: &mut [Pin], ids: &[String]) {
+    pins.sort_by_key(|p| {
+        ids.iter()
+            .position(|id| *id == p.id())
+            .unwrap_or(usize::MAX)
+    });
+}
+
+#[tauri::command]
+pub fn dock_reorder(ids: Vec<String>) {
+    settings::update(|s| reorder(&mut s.pins, &ids));
+}
+
 #[tauri::command]
 pub async fn dock_menu(
     app: AppHandle,
@@ -403,6 +417,38 @@ mod tests {
             match_by_name(&apps(), "discord.exe").as_deref(),
             Some("com.squirrel.Discord.Discord")
         );
+    }
+
+    fn pin(exe: &str) -> Pin {
+        Pin {
+            name: exe.into(),
+            app_id: None,
+            exe: exe.into(),
+            icon: None,
+        }
+    }
+
+    fn ids(pins: &[Pin]) -> Vec<String> {
+        pins.iter().map(Pin::id).collect()
+    }
+
+    #[test]
+    fn reorder_follows_given_ids() {
+        let mut pins = vec![pin("a.exe"), pin("b.exe"), pin("c.exe")];
+        reorder(&mut pins, &["c.exe".into(), "a.exe".into(), "b.exe".into()]);
+        assert_eq!(ids(&pins), ["c.exe", "a.exe", "b.exe"]);
+    }
+
+    #[test]
+    fn reorder_keeps_unknown_pins_at_the_end() {
+        let mut pins = vec![
+            pin("a.exe"),
+            pin("b.exe"),
+            pin("C:\\x\\C.exe"),
+            pin("d.exe"),
+        ];
+        reorder(&mut pins, &["c.exe".into(), "a.exe".into()]);
+        assert_eq!(ids(&pins), ["c.exe", "a.exe", "b.exe", "d.exe"]);
     }
 
     #[test]

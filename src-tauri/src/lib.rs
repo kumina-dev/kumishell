@@ -81,6 +81,7 @@ pub fn run() {
             apps::dock_items,
             apps::dock_activate,
             apps::dock_menu,
+            apps::dock_reorder,
             dock::dock_resize,
             desktop::projects,
             desktop::open_project,
