@@ -13,7 +13,11 @@ mod taskbar;
 mod updater;
 
 use std::{thread, time::Duration};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewWindow};
+use tauri::window::Color;
+use tauri::{
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 use windows::Win32::Foundation::HWND;
 
 pub(crate) const BAR_HEIGHT: f64 = 32.0;
@@ -31,6 +35,26 @@ pub(crate) fn cleanup(app: &AppHandle) {
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
+}
+
+/// Show the settings window, creating it on first use. Async: creating a window from a
+/// synchronous command deadlocks on Windows.
+#[tauri::command]
+async fn open_settings(app: AppHandle) -> Result<(), String> {
+    let win = match app.get_webview_window("settings") {
+        Some(w) => w,
+        None => WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("index.html".into()))
+            .title("Asetukset")
+            .inner_size(760.0, 620.0)
+            .min_inner_size(560.0, 420.0)
+            .background_color(Color(32, 33, 37, 255))
+            .center()
+            .build()
+            .map_err(|e| e.to_string())?,
+    };
+    let _ = win.unminimize();
+    win.show().map_err(|e| e.to_string())?;
+    win.set_focus().map_err(|e| e.to_string())
 }
 
 /// Reserve the top edge and move the bar there.
@@ -91,10 +115,14 @@ pub fn run() {
             kumidoro::kumidoro_resume,
             kumidoro::kumidoro_stop,
             kumidoro::kumidoro_status,
+            settings::settings_get,
+            settings::settings_patch,
+            open_settings,
             quit
         ])
         .on_menu_event(|_, event| apps::on_menu_event(event.id().as_ref()))
         .setup(|app| {
+            settings::init(app.handle().clone());
             let bar = app
                 .get_webview_window("topbar")
                 .expect("topbar window missing");

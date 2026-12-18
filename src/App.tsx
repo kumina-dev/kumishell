@@ -55,7 +55,7 @@ export function App() {
       <div class="center" />
 
       <div className="right">
-        <button class="icon" title="Asetukset">
+        <button class="icon" title="Asetukset" onClick={() => invoke("open_settings")}>
           {ICON.settings}
         </button>
         <button class="icon" title="Ohjauskeskus">

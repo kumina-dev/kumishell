@@ -51,8 +51,12 @@ export function Desktop() {
 
   useEffect(() => {
     invoke<string[]>("projects").then(setProjects);
+    const unlisten = listen<{ projects: string[] }>("settings", (e) => setProjects(e.payload.projects));
     const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      unlisten.then((f) => f());
+    };
   }, []);
 
   const time = now.toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });

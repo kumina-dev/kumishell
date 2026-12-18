@@ -212,15 +212,24 @@ fn refresh() -> Agenda {
     }
 }
 
+fn publish(app: &AppHandle) {
+    let agenda = refresh();
+    *LATEST.lock().unwrap() = Some(agenda.clone());
+    let _ = app.emit("agenda", &agenda);
+}
+
 pub fn start(app: AppHandle) {
     thread::spawn(move || {
         loop {
-            let agenda = refresh();
-            *LATEST.lock().unwrap() = Some(agenda.clone());
-            let _ = app.emit("agenda", &agenda);
+            publish(&app);
             thread::sleep(REFRESH);
         }
     });
+}
+
+/// Refresh now instead of waiting for the next round, e.g. after the Linear key changed.
+pub fn refresh_now(app: AppHandle) {
+    thread::spawn(move || publish(&app));
 }
 
 #[tauri::command]

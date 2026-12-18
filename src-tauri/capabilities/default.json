@@ -5,7 +5,8 @@
   "windows": [
     "topbar",
     "dock",
-    "desktop"
+    "desktop",
+    "settings"
   ],
   "permissions": [
     "core:default",

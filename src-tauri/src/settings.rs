@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, RwLock};
+use std::sync::{LazyLock, OnceLock, RwLock};
+use tauri::{AppHandle, Emitter};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -156,16 +157,67 @@ fn load() -> Settings {
 }
 
 static SETTINGS: LazyLock<RwLock<Settings>> = LazyLock::new(|| RwLock::new(load()));
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Lets `update` tell every window about changes.
+pub fn init(app: AppHandle) {
+    let _ = APP.set(app);
+}
 
 pub fn get() -> Settings {
     SETTINGS.read().unwrap().clone()
 }
 
 pub fn update(f: impl FnOnce(&mut Settings)) -> Settings {
-    let mut s = SETTINGS.write().unwrap();
-    f(&mut s);
-    let _ = save(&s);
-    s.clone()
+    let s = {
+        let mut s = SETTINGS.write().unwrap();
+        f(&mut s);
+        let _ = save(&s);
+        s.clone()
+    };
+    if let Some(app) = APP.get() {
+        let _ = app.emit("settings", &s);
+    }
+    s
+}
+
+/// `s` with the top-level keys of `patch` replaced. Empty strings clear optional text fields.
+fn merge(s: &Settings, patch: Map<String, Value>) -> serde_json::Result<Settings> {
+    let mut v = serde_json::to_value(s)?;
+    for (key, value) in patch {
+        let value = match value {
+            Value::String(t) if t.trim().is_empty() => Value::Null,
+            Value::String(t) => Value::String(t.trim().to_string()),
+            other => other,
+        };
+        v[key] = value;
+    }
+    let mut next: Settings = serde_json::from_value(v)?;
+    next.focus_minutes = next.focus_minutes.max(1);
+    next.break_minutes = next.break_minutes.max(1);
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn settings_get() -> Settings {
+    get()
+}
+
+/// Change only the given settings, then apply them where they are used.
+#[tauri::command]
+pub fn settings_patch(patch: Map<String, Value>) -> Result<Settings, String> {
+    let before = get();
+    let next = merge(&before, patch).map_err(|e| e.to_string())?;
+    let s = update(|s| *s = next);
+    if (s.focus_minutes, s.break_minutes) != (before.focus_minutes, before.break_minutes) {
+        crate::kumidoro::apply_durations(s.focus_minutes, s.break_minutes);
+    }
+    if (&s.linear_api_key, &s.calendar_ics) != (&before.linear_api_key, &before.calendar_ics) {
+        if let Some(app) = APP.get() {
+            crate::agenda::refresh_now(app.clone());
+        }
+    }
+    Ok(s)
 }
 
 #[cfg(test)]
@@ -278,6 +330,53 @@ mod tests {
     fn pin_without_icon_is_written_without_icon() {
         let v = serde_json::to_value(&Settings::default().pins[0]).unwrap();
         assert!(v.get("icon").is_none());
+    }
+
+    fn patch(json: &str) -> Map<String, Value> {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn patch_changes_only_given_keys() {
+        let mut s = Settings::default();
+        s.projects = vec!["a".into()];
+        let next = merge(&s, patch(r#"{ "linearApiKey": "lin_x" }"#)).unwrap();
+        assert_eq!(next.linear_api_key.as_deref(), Some("lin_x"));
+        assert_eq!(next.projects, vec!["a"]);
+        assert_eq!(next.pins, s.pins);
+    }
+
+    #[test]
+    fn patch_with_empty_text_clears_it() {
+        let mut s = Settings::default();
+        s.calendar_ics = Some("https://cal".into());
+        let next = merge(&s, patch(r#"{ "calendarIcs": "  " }"#)).unwrap();
+        assert_eq!(next.calendar_ics, None);
+    }
+
+    #[test]
+    fn patch_trims_text() {
+        let next = merge(
+            &Settings::default(),
+            patch(r#"{ "linearApiKey": " lin_x \n" }"#),
+        )
+        .unwrap();
+        assert_eq!(next.linear_api_key.as_deref(), Some("lin_x"));
+    }
+
+    #[test]
+    fn patch_keeps_durations_at_least_one_minute() {
+        let next = merge(
+            &Settings::default(),
+            patch(r#"{ "focusMinutes": 0, "breakMinutes": 0 }"#),
+        )
+        .unwrap();
+        assert_eq!((next.focus_minutes, next.break_minutes), (1, 1));
+    }
+
+    #[test]
+    fn patch_with_wrong_type_is_rejected() {
+        assert!(merge(&Settings::default(), patch(r#"{ "focusMinutes": "lots" }"#)).is_err());
     }
 
     #[test]
